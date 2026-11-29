@@ -3,6 +3,7 @@ import os
 import resource
 import subprocess
 import sys
+import traceback
 import threading
 
 import soundfile as sf
@@ -51,15 +52,6 @@ def memory_stats():
     }
 
 
-class FloatOutputModule:
-    """Keep the small Kokoro text encoder's external output FP32 for FP32 alignment/decoder."""
-    def __init__(self, inner):
-        self.inner = inner
-
-    def __call__(self, *args, **kwargs):
-        return self.inner(*args, **kwargs).float()
-
-
 def apply_selective_bf16(engine, torch):
     """Store the BERT + prosody writer + Kokoro text encoder weights in BF16.
     The large waveform decoder remains FP32 for conservative CPU compatibility.
@@ -69,6 +61,16 @@ def apply_selective_bf16(engine, torch):
 
     text_encoder = engine.kokoro.text_encoder
     text_encoder.to(dtype=torch.bfloat16)
+
+    class FloatOutputModule(torch.nn.Module):
+        """Preserve nn.Module registration and return FP32 to the existing decoder."""
+        def __init__(self, inner):
+            super().__init__()
+            self.inner = inner
+
+        def forward(self, *args, **kwargs):
+            return self.inner(*args, **kwargs).float()
+
     engine.kokoro.text_encoder = FloatOutputModule(text_encoder)
     record_memory("after_selective_bf16_cast")
 
@@ -177,4 +179,5 @@ async def generate(req: GenerateRequest):
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Audio processing timed out. Try a shorter text.")
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Voice generation failed: {exc}")
+        traceback.print_exc()
+        raise HTTPException(status_code=502, detail=f"Voice generation failed: {type(exc).__name__}: {exc}")
