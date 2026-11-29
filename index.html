@@ -27,9 +27,6 @@
     .primary,.secondary{border-radius:12px;padding:13px 20px;border:1px solid var(--accent);font-weight:650}
     .primary{background:var(--accent);color:white}.secondary{background:var(--surface);color:var(--ink);border-color:var(--line)}
     .primary:disabled{opacity:.5;cursor:not-allowed}
-    .mic{width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:white;font-size:23px;display:grid;place-items:center;margin-bottom:18px}
-    .mic.listening{box-shadow:0 0 0 8px var(--accent-soft);animation:pulse 1.2s infinite}
-    @keyframes pulse{50%{box-shadow:0 0 0 13px transparent}}
     .hint,.status{color:var(--muted);font-size:13px;margin-top:12px}
     .choices{display:flex;gap:12px;margin:0 0 24px}.choice{flex:1;padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--page);color:var(--ink);font-weight:650}.choice.selected{border:2px solid var(--accent);background:var(--accent-soft)}
     select{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--page);color:var(--ink)}
@@ -54,17 +51,7 @@
     <button class="menu-button" id="menuOpen" aria-label="Open menu"><span></span><span></span><span></span></button>
   </header>
   <main>
-    <section class="page active" id="speechPage">
-      <h1>Speech to Text</h1>
-      <div class="panel">
-        <button class="mic" id="micButton" aria-label="Start speaking">●</button>
-        <label class="field-label" for="speechText">Recognized Text</label>
-        <textarea id="speechText" placeholder="Your spoken words will appear here..."></textarea>
-        <div class="actions"><button class="primary" id="startMic">Start Speaking</button><button class="secondary" id="stopMic">Stop</button></div>
-        <div class="status" id="speechStatus">Tap Start Speaking and allow microphone access.</div>
-      </div>
-    </section>
-    <section class="page" id="ttsPage">
+    <section class="page active" id="ttsPage">
       <h1>Text to Speech</h1>
       <div class="panel">
         <label class="field-label" for="ttsText">Enter Text</label>
@@ -96,7 +83,6 @@
   <div class="menu-overlay" id="menuOverlay">
     <aside class="drawer">
       <div class="drawer-head"><span>Menu</span><button class="close" id="menuClose" aria-label="Close menu">×</button></div>
-      <button class="nav-link" data-page="speechPage">Speech to Text</button>
       <button class="nav-link" data-page="ttsPage">Text to Speech</button>
       <button class="nav-link" data-page="settingsPage">Voice Settings</button>
       <div class="mode-row"><span>Display Mode</span><button class="toggle" id="modeToggle">Night Mode</button></div>
