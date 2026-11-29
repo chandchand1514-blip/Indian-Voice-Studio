@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-ENGINE = None
+ENGINE = None  # Unquantized Mithi profiling experiment; production code is untouched.
 MEMORY_STAGES = {}
 ENGINE_LOAD_LOCK = threading.Lock()
 ENGINE_LOCK = threading.Lock()
