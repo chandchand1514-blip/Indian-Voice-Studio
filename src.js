@@ -20,7 +20,6 @@ function showVoiceOptions(gender, preferred) {
 }
 showVoiceOptions("male", "satvik");
 let audioUrl = "";
-let recognition = null;
 const overlay = $("menuOverlay");
 $("menuOpen").onclick = () => overlay.classList.add("open");
 $("menuClose").onclick = () => overlay.classList.remove("open");
