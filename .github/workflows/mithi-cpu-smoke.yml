@@ -1,0 +1,70 @@
+name: Mithi CPU build and Hindi synthesis test
+
+on:
+  pull_request:
+    branches: [mithi-cloud-run]
+    paths:
+      - "cloudrun/**"
+      - ".github/workflows/mithi-cpu-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-synthesize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Mithi CPU image
+        run: docker build --progress=plain -t indian-voice-studio-mithi-test ./cloudrun
+
+      - name: Start API
+        run: |
+          docker run -d --name mithi-api -p 8080:8080 -e TORCH_NUM_THREADS=1 indian-voice-studio-mithi-test
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8080/health >/tmp/health.json; then
+              echo "API is responding:"
+              cat /tmp/health.json
+              break
+            fi
+            sleep 5
+          done
+          test -s /tmp/health.json
+
+      - name: Generate a Hindi WAV using Mithi
+        run: |
+          curl --fail-with-body --show-error --silent \
+            --max-time 900 \
+            -X POST http://127.0.0.1:8080/api/generate \
+            -H "Content-Type: application/json" \
+            -d '{"text":"नमस्ते! यह इंडियन वॉइस स्टूडियो की हिंदी आवाज़ का परीक्षण है।","lang":"hi","voice":"ahana","speed":1.0}' \
+            -o /tmp/mithi-test.wav
+          python - <<'PY'
+          import os, wave
+          path = "/tmp/mithi-test.wav"
+          assert os.path.getsize(path) > 44, "WAV file is empty or too small"
+          with wave.open(path, "rb") as wav:
+              assert wav.getnchannels() == 1, f"Expected mono audio, got {wav.getnchannels()} channels"
+              assert wav.getframerate() == 24000, f"Expected 24 kHz, got {wav.getframerate()}"
+              assert wav.getnframes() > 0, "WAV contains no audio frames"
+              print({
+                  "file_bytes": os.path.getsize(path),
+                  "channels": wav.getnchannels(),
+                  "sample_rate": wav.getframerate(),
+                  "duration_seconds": round(wav.getnframes() / wav.getframerate(), 2),
+              })
+          PY
+
+      - name: Report peak memory
+        if: always()
+        run: |
+          curl -fsS http://127.0.0.1:8080/health || true
+          docker logs mithi-api 2>&1 | tail -n 100 || true
+
+      - name: Clean up
+        if: always()
+        run: docker rm -f mithi-api || true
