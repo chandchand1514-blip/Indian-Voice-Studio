@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 ENGINE = None
+MEMORY_STAGES = {}
 ENGINE_LOAD_LOCK = threading.Lock()
 ENGINE_LOCK = threading.Lock()
 SAMPLE_RATE = 24000
@@ -27,10 +28,30 @@ VOICES = {
 LANGUAGES = {"hi", "en", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te"}
 
 
+def current_rss_mib():
+    # Read the process's current resident set size without adding a dependency.
+    try:
+        with open("/proc/self/status", encoding="utf-8") as status:
+            for line in status:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def record_memory(stage):
+    MEMORY_STAGES[stage] = current_rss_mib()
+
+
 def memory_stats():
-    # Linux reports ru_maxrss in KiB; this is peak RSS, not current RSS.
+    # ru_maxrss is peak RSS; current RSS is reported separately.
     peak_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return {"peak_rss_mib": round(peak_kib / 1024, 1)}
+    return {
+        "current_rss_mib": current_rss_mib(),
+        "peak_rss_mib": round(peak_kib / 1024, 1),
+        "memory_stages_mib": dict(MEMORY_STAGES),
+    }
 
 
 def get_engine():
@@ -53,11 +74,13 @@ def get_engine():
             # PyTorch only permits setting inter-op threads before parallel work.
             pass
 
+        record_memory("after_torch_import")
         model_dir = os.getenv("MITHI_MODEL_DIR", "/opt/mithi-v2-flash")
         sys.path.insert(0, model_dir)
         from run import Mithi
 
         ENGINE = Mithi(device="cpu")
+        record_memory("after_model_load")
         return ENGINE
 
 
@@ -85,6 +108,7 @@ def synthesize(req: GenerateRequest) -> bytes:
         import torch
         with torch.inference_mode():
             audio = engine.synthesize(req.text, lang=req.lang, voice=req.voice)
+        record_memory("after_synthesis")
 
     wav_buffer = io.BytesIO()
     sf.write(wav_buffer, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
