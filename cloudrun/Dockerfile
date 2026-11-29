@@ -2,9 +2,9 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    OMP_NUM_THREADS=2 \
-    MKL_NUM_THREADS=2 \
-    TORCH_NUM_THREADS=2 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    TORCH_NUM_THREADS=1 \
     HF_HOME=/opt/huggingface
 
 WORKDIR /app
