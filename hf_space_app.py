@@ -49,7 +49,7 @@ def load_engine():
     return ENGINE
 
 
-def account_status(profile):
+def account_status(profile: gr.OAuthProfile):
     if profile is None:
         return "Sign in with your Hugging Face account to generate audio. Free accounts have a daily ZeroGPU quota."
     username = getattr(profile, "username", "Hugging Face user")
@@ -76,6 +76,8 @@ def generate_audio(text, language_name, voice_name, speed, oauth_profile: gr.OAu
             engine = load_engine()
             audio = engine.synthesize(text, lang=language, voice=voice)
 
+        if hasattr(audio, "detach"):
+            audio = audio.detach().float().cpu().numpy()
         audio = np.asarray(audio, dtype=np.float32).squeeze()
         if audio.size == 0:
             raise RuntimeError("The model returned empty audio.")
