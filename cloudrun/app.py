@@ -100,7 +100,9 @@ def synthesize(req: GenerateRequest) -> bytes:
     engine = get_engine()
     with ENGINE_LOCK:
         import torch
-        with torch.inference_mode():
+        # Experimental CPU BF16 autocast: keep checkpoint weights unchanged,
+        # but let supported operations use lower-precision activations.
+        with torch.inference_mode(), torch.autocast(device_type="cpu", dtype=torch.bfloat16):
             audio = engine.synthesize(req.text, lang=req.lang, voice=req.voice)
         record_memory("after_synthesis")
 
