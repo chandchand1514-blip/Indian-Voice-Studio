@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-ENGINE = None  # Unquantized Mithi profiling experiment; production code is untouched.
+ENGINE = None
 MEMORY_STAGES = {}
 ENGINE_LOAD_LOCK = threading.Lock()
 ENGINE_LOCK = threading.Lock()
@@ -51,8 +51,29 @@ def memory_stats():
     }
 
 
+class FloatOutputModule:
+    """Keep the small Kokoro text encoder's external output FP32 for FP32 alignment/decoder."""
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __call__(self, *args, **kwargs):
+        return self.inner(*args, **kwargs).float()
+
+
+def apply_selective_bf16(engine, torch):
+    """Store the BERT + prosody writer + Kokoro text encoder weights in BF16.
+    The large waveform decoder remains FP32 for conservative CPU compatibility.
+    """
+    engine.text_enc.bert.to(dtype=torch.bfloat16)
+    engine.writer.to(dtype=torch.bfloat16)
+
+    text_encoder = engine.kokoro.text_encoder
+    text_encoder.to(dtype=torch.bfloat16)
+    engine.kokoro.text_encoder = FloatOutputModule(text_encoder)
+    record_memory("after_selective_bf16_cast")
+
+
 def get_engine():
-    """Load the original, unquantized Mithi model on the first request."""
     global ENGINE
     if ENGINE is not None:
         return ENGINE
@@ -76,10 +97,11 @@ def get_engine():
 
         ENGINE = Mithi(device="cpu")
         record_memory("after_model_load")
+        apply_selective_bf16(ENGINE, torch)
         return ENGINE
 
 
-app = FastAPI(title="Indian Voice Studio - Mithi v2 Flash unquantized RAM profile")
+app = FastAPI(title="Indian Voice Studio - Mithi selective BF16 memory experiment")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
@@ -130,11 +152,11 @@ def synthesize(req: GenerateRequest) -> bytes:
 def health():
     return {
         "status": "ready" if ENGINE is not None else "not_loaded",
-        "engine": "Mithi v2 Flash CPU (unquantized)",
+        "engine": "Mithi v2 Flash CPU (selective BF16)",
         "languages": sorted(LANGUAGES),
         "voices": list(VOICES),
         "threads": int(os.getenv("TORCH_NUM_THREADS", "1")),
-        "quantization": "disabled",
+        "weight_policy": "BF16 BERT + prosody writer + Kokoro text encoder; FP32 waveform decoder",
         **memory_stats(),
     }
 
