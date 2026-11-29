@@ -1,27 +1,34 @@
+---
+title: Indian Voice Studio
+emoji: 🗣️
+colorFrom: purple
+colorTo: pink
+sdk: gradio
+sdk_version: 5.49.1
+app_file: hf_space_app.py
+pinned: false
+hf_oauth: true
+---
+
 # Indian Voice Studio
 
-A single mobile-friendly website with three pages: Speech to Text, Text to Speech, and Voice Settings.
+Hindi-first text-to-speech using Mithi v2 Flash.
 
-## Frontend
-- Vite static website, suitable for Vercel.
-- Set `VITE_API_BASE_URL` to the deployed backend URL.
-- Speech recognition uses the browser Web Speech API (`hi-IN`); support and microphone permissions depend on the browser.
+## Hugging Face ZeroGPU deployment
 
-## Voice backend
-The backend uses [Mithi v1 Flash](https://huggingface.co/Oomni/mithi-v1-flash), an Apache-2.0 text-to-speech model with Satvik (male) and Charvi (female) voices. It supports Hindi and ten other Indian languages and produces 24 kHz WAV audio.
+This branch is prepared for a Hugging Face Gradio ZeroGPU Space. Import this repository/branch as a Space and keep the Space public so visitors can access the demo. The Space must be created under an eligible Hugging Face account (verified email and account-age requirements apply).
 
-Build and run:
-```bash
-cd backend
-docker build -t indian-voice-studio .
-docker run -p 7860:7860 indian-voice-studio
-```
+- The Space uses Hugging Face OAuth through Gradio's built-in LoginButton.
+- Each signed-in visitor uses their own Hugging Face ZeroGPU allowance when invoking the Space.
+- The app does not store HF passwords or ask visitors to paste API tokens.
+- Hugging Face enforces each visitor's quota and queue rules. The free daily allowance is GPU runtime, not the duration of generated audio.
+- Requests are limited to 2,000 characters; the ZeroGPU reservation estimate scales with input length.
+- Model: [Oomni/mithi-v2-flash](https://huggingface.co/Oomni/mithi-v2-flash), Apache-2.0.
 
-The first backend start downloads the model and can take time. CPU inference is supported but speed depends on the host. Free hosting is not guaranteed to be always-on or unlimited.
+## Voices and languages
 
-## Deploy
-1. Deploy the repository root as a Vite project on Vercel.
-2. Deploy the `backend` folder as a Docker Space or compatible container service.
-3. Add `VITE_API_BASE_URL` in Vercel and redeploy.
+Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Five male and five female voices.
 
-Audio speed adjustment uses time stretching to preserve pitch; extreme speed changes can still affect perceived audio quality.
+## Deployment note
+
+The Gradio UI and OAuth login become active only after this branch is deployed as a Hugging Face Space. The existing Render service remains the lightweight Edge TTS fallback and is not the Mithi ZeroGPU runtime.
