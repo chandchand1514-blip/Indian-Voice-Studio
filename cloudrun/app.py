@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 ENGINE = None
 MEMORY_STAGES = {}
+QUANTIZATION_STATUS = "disabled"
 ENGINE_LOAD_LOCK = threading.Lock()
 ENGINE_LOCK = threading.Lock()
 SAMPLE_RATE = 24000
@@ -56,7 +57,7 @@ def memory_stats():
 
 def get_engine():
     """Load Mithi only when the first synthesis request arrives."""
-    global ENGINE
+    global ENGINE, QUANTIZATION_STATUS
     if ENGINE is not None:
         return ENGINE
 
@@ -81,6 +82,26 @@ def get_engine():
 
         ENGINE = Mithi(device="cpu")
         record_memory("after_model_load")
+
+        # Optional experiment: dynamically quantize Linear layers to INT8.
+        # Disabled by default; only enable in the isolated smoke-test container.
+        if os.getenv("MITHI_DYNAMIC_INT8", "0") == "1":
+            originals = {name: getattr(ENGINE, name) for name in ("kokoro", "writer", "text_enc")}
+            try:
+                quantized = {
+                    name: torch.ao.quantization.quantize_dynamic(
+                        module, {torch.nn.Linear}, dtype=torch.qint8
+                    )
+                    for name, module in originals.items()
+                }
+                for name, module in quantized.items():
+                    setattr(ENGINE, name, module)
+                QUANTIZATION_STATUS = "int8_linear_enabled"
+                record_memory("after_int8_quantization")
+            except Exception as exc:
+                for name, module in originals.items():
+                    setattr(ENGINE, name, module)
+                QUANTIZATION_STATUS = f"unsupported: {type(exc).__name__}"
         return ENGINE
 
 
@@ -140,6 +161,7 @@ def health():
         "languages": sorted(LANGUAGES),
         "voices": list(VOICES),
         "threads": int(os.getenv("TORCH_NUM_THREADS", "1")),
+        "quantization": QUANTIZATION_STATUS,
         **memory_stats(),
     }
 
