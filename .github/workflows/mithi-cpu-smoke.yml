@@ -29,7 +29,7 @@ jobs:
 
       - name: Start API
         run: |
-          docker run -d --name mithi-api -p 8080:8080 -e TORCH_NUM_THREADS=1 indian-voice-studio-mithi-test
+          docker run -d --name mithi-api -p 8080:8080 -e TORCH_NUM_THREADS=1 -e MITHI_DYNAMIC_INT8=1 indian-voice-studio-mithi-test
           for i in $(seq 1 120); do
             if curl -fsS http://127.0.0.1:8080/health >/tmp/health.json; then
               echo "API is responding:"
