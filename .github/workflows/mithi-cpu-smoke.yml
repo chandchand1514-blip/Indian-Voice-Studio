@@ -1,6 +1,11 @@
 name: Mithi CPU build and Hindi synthesis test
 
 on:
+  push:
+    branches: [mithi-low-memory-test]
+    paths:
+      - "cloudrun/**"
+      - ".github/workflows/mithi-cpu-smoke.yml"
   pull_request:
     branches: [mithi-cloud-run]
     paths:
