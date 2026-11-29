@@ -1,6 +1,24 @@
 const $ = (id) => document.getElementById(id);
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 let selectedVoice = "satvik";
+const voiceGroups = {
+  male: [["satvik","Satvik"],["anirban","Anirban"],["nakul","Nakul"],["vasant","Vasant"],["siddhant","Siddhant"]],
+  female: [["charvi","Charvi"],["ahana","Ahana"],["vaidehi","Vaidehi"],["malini","Malini"],["jahnavi","Jahnavi"]]
+};
+function showVoiceOptions(gender, preferred) {
+  const select = $("voiceName");
+  select.replaceChildren();
+  voiceGroups[gender].forEach(([value,label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  selectedVoice = voiceGroups[gender].some(([value]) => value === preferred)
+    ? preferred : voiceGroups[gender][0][0];
+  select.value = selectedVoice;
+}
+showVoiceOptions("male", "satvik");
 let audioUrl = "";
 let recognition = null;
 const overlay = $("menuOverlay");
@@ -18,9 +36,11 @@ $("modeToggle").onclick = () => {
   $("modeToggle").textContent = night ? "Day Mode" : "Night Mode";
 };
 document.querySelectorAll("[data-voice]").forEach(button => button.onclick = () => {
-  selectedVoice = button.dataset.voice;
+  const gender = button.dataset.voice;
   document.querySelectorAll("[data-voice]").forEach(b => b.classList.toggle("selected", b === button));
+  showVoiceOptions(gender, gender === "male" ? "satvik" : "charvi");
 });
+$("voiceName").onchange = e => { selectedVoice = e.target.value; };
 $("speed").oninput = e => $("speedValue").textContent = Number(e.target.value).toFixed(2) + "×";
 $("resetSpeed").onclick = () => { $("speed").value = "1"; $("speedValue").textContent = "1.00×"; };
 function createRecognition() {
