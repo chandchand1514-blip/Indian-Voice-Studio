@@ -6,6 +6,11 @@ on:
     paths:
       - "cloudrun/**"
       - ".github/workflows/mithi-unquantized-profile.yml"
+  pull_request:
+    branches: [mithi-cloud-run]
+    paths:
+      - "cloudrun/**"
+      - ".github/workflows/mithi-unquantized-profile.yml"
   workflow_dispatch:
 
 permissions:
