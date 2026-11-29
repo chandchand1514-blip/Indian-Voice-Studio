@@ -71,7 +71,12 @@
         <textarea id="ttsText" placeholder="Type or paste the text you want to hear..."></textarea>
         <div style="height:22px"></div>
         <span class="field-label">Select Voice</span>
-        <div class="choices"><button class="choice selected" data-voice="satvik">Male</button><button class="choice" data-voice="charvi">Female</button></div>
+        <div class="choices"><button class="choice selected" data-voice="male">Male</button><button class="choice" data-voice="female">Female</button></div>
+        <label class="field-label" for="voiceName">Voice Name</label>
+        <select id="voiceName">
+          <option value="satvik">Satvik</option><option value="anirban">Anirban</option><option value="nakul">Nakul</option><option value="vasant">Vasant</option><option value="siddhant">Siddhant</option>
+        </select>
+        <div style="height:18px"></div>
         <label class="field-label" for="language">Language</label>
         <select id="language"><option value="hi">Hindi</option><option value="en">English</option><option value="bn">Bengali</option><option value="gu">Gujarati</option><option value="kn">Kannada</option><option value="ml">Malayalam</option><option value="mr">Marathi</option><option value="or">Odia</option><option value="pa">Punjabi</option><option value="ta">Tamil</option><option value="te">Telugu</option></select>
         <div class="actions"><button class="primary" id="generate">Generate Audio</button></div>
