@@ -1,8 +1,10 @@
 import io
 import os
+import resource
 import subprocess
+import sys
 import threading
-from contextlib import asynccontextmanager
+from contextlib import nullcontext
 
 import soundfile as sf
 from fastapi import FastAPI, HTTPException
@@ -12,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 ENGINE = None
+ENGINE_LOAD_LOCK = threading.Lock()
 ENGINE_LOCK = threading.Lock()
 SAMPLE_RATE = 24000
 
@@ -24,23 +27,41 @@ VOICES = {
 LANGUAGES = {"hi", "en", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te"}
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def memory_stats():
+    # Linux reports ru_maxrss in KiB; this is peak RSS, not current RSS.
+    peak_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return {"peak_rss_mib": round(peak_kib / 1024, 1)}
+
+
+def get_engine():
+    """Load Mithi only when the first synthesis request arrives."""
     global ENGINE
-    import torch
+    if ENGINE is not None:
+        return ENGINE
 
-    torch.set_num_threads(max(1, int(os.getenv("TORCH_NUM_THREADS", "2"))))
-    model_dir = os.getenv("MITHI_MODEL_DIR", "/opt/mithi-v2-flash")
-    import sys
-    sys.path.insert(0, model_dir)
-    from run import Mithi
+    with ENGINE_LOAD_LOCK:
+        if ENGINE is not None:
+            return ENGINE
 
-    ENGINE = Mithi(device="cpu")
-    yield
-    ENGINE = None
+        import torch
+
+        threads = max(1, int(os.getenv("TORCH_NUM_THREADS", "1")))
+        torch.set_num_threads(threads)
+        try:
+            torch.set_num_interop_threads(1)
+        except RuntimeError:
+            # PyTorch only permits setting inter-op threads before parallel work.
+            pass
+
+        model_dir = os.getenv("MITHI_MODEL_DIR", "/opt/mithi-v2-flash")
+        sys.path.insert(0, model_dir)
+        from run import Mithi
+
+        ENGINE = Mithi(device="cpu")
+        return ENGINE
 
 
-app = FastAPI(title="Indian Voice Studio - Mithi v2 Flash", lifespan=lifespan)
+app = FastAPI(title="Indian Voice Studio - Mithi v2 Flash (lazy CPU test)")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
@@ -51,17 +72,19 @@ app.add_middleware(
 
 
 class GenerateRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=3000)
+    text: str = Field(min_length=1, max_length=1000)
     lang: str = "hi"
     voice: str = "satvik"
     speed: float = Field(default=1.0, ge=0.7, le=1.3)
 
 
 def synthesize(req: GenerateRequest) -> bytes:
-    if ENGINE is None:
-        raise RuntimeError("Mithi model is still loading.")
+    engine = get_engine()
     with ENGINE_LOCK:
-        audio = ENGINE.synthesize(req.text, lang=req.lang, voice=req.voice)
+        # Inference-only mode avoids retaining autograd graphs.
+        import torch
+        with torch.inference_mode():
+            audio = engine.synthesize(req.text, lang=req.lang, voice=req.voice)
 
     wav_buffer = io.BytesIO()
     sf.write(wav_buffer, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
@@ -70,7 +93,6 @@ def synthesize(req: GenerateRequest) -> bytes:
     if abs(req.speed - 1.0) < 0.001:
         return wav_bytes
 
-    # ffmpeg atempo adjusts playback speed while preserving pitch.
     result = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
@@ -89,10 +111,12 @@ def synthesize(req: GenerateRequest) -> bytes:
 @app.get("/health")
 def health():
     return {
-        "status": "ok" if ENGINE is not None else "loading",
+        "status": "ready" if ENGINE is not None else "not_loaded",
         "engine": "Mithi v2 Flash CPU",
         "languages": sorted(LANGUAGES),
         "voices": list(VOICES),
+        "threads": int(os.getenv("TORCH_NUM_THREADS", "1")),
+        **memory_stats(),
     }
 
 
@@ -102,8 +126,6 @@ async def generate(req: GenerateRequest):
         raise HTTPException(status_code=400, detail="Unsupported language.")
     if req.voice not in VOICES:
         raise HTTPException(status_code=400, detail="Unsupported Mithi voice.")
-    if ENGINE is None:
-        raise HTTPException(status_code=503, detail="Voice model is loading. Please retry shortly.")
     try:
         audio = await run_in_threadpool(synthesize, req)
         return Response(
