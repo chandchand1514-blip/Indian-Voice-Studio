@@ -1,7 +1,6 @@
 import os
 import sys
 import tempfile
-import threading
 import subprocess
 from pathlib import Path
 
@@ -29,27 +28,20 @@ VOICES = {
 
 MODEL_DIR = snapshot_download(repo_id=MODEL_ID)
 sys.path.insert(0, MODEL_DIR)
-ENGINE = None
-ENGINE_LOCK = threading.Lock()
+from run import Mithi
+# ZeroGPU expects CUDA-backed model objects to be initialized at module scope.
+# Its CUDA emulation packs these weights at Space startup for efficient requests.
+torch.set_num_threads(max(1, int(os.getenv("TORCH_NUM_THREADS", "2"))))
+ENGINE = Mithi(MODEL_DIR, device="cuda")
 
 
-def requested_gpu_seconds(text, language, voice, speed, oauth_profile=None):
-    # Reserve a model-size-aware upper bound; Hugging Face charges the
-    # authenticated visitor for actual ZeroGPU execution time.
+def requested_gpu_seconds(text, language_name, voice_name, speed, *args, **kwargs):
+    # Conservative input-length estimate. Tune after real ZeroGPU profiling.
     chars = len(text or "")
-    return min(120, max(20, int(12 + chars * 0.055)))
+    return min(60, max(15, int(8 + chars * 0.025)))
 
 
-def load_engine():
-    global ENGINE
-    if ENGINE is None:
-        from run import Mithi
-        torch.set_num_threads(max(1, int(os.getenv("TORCH_NUM_THREADS", "2"))))
-        ENGINE = Mithi(device="cuda")
-    return ENGINE
-
-
-def account_status(profile: gr.OAuthProfile):
+def account_status(profile: gr.OAuthProfile | None):
     if profile is None:
         return "Sign in with your Hugging Face account to generate audio. Free accounts have a daily ZeroGPU quota."
     username = getattr(profile, "username", "Hugging Face user")
@@ -72,9 +64,7 @@ def generate_audio(text, language_name, voice_name, speed, oauth_profile: gr.OAu
         raise gr.Error("Please select a supported language and voice.")
 
     try:
-        with ENGINE_LOCK:
-            engine = load_engine()
-            audio = engine.synthesize(text, lang=language, voice=voice)
+        audio = ENGINE.synthesize(text, lang=language, voice=voice)
 
         if hasattr(audio, "detach"):
             audio = audio.detach().float().cpu().numpy()
@@ -120,6 +110,7 @@ with gr.Blocks(title="Indian Voice Studio", theme=gr.themes.Soft(primary_hue="vi
         login = gr.LoginButton()
     account = gr.Markdown("Sign in with Hugging Face to use your personal daily ZeroGPU quota.")
     demo.load(account_status, inputs=None, outputs=account)
+    login.click(account_status, inputs=None, outputs=account)
 
     with gr.Column():
         text_input = gr.Textbox(
