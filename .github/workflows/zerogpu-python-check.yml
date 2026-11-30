@@ -1,0 +1,31 @@
+name: ZeroGPU Space syntax check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "hf_space_app.py"
+      - "requirements.txt"
+      - "apt.txt"
+      - ".github/workflows/zerogpu-python-check.yml"
+  push:
+    branches: [mithi-zerogpu-auth]
+    paths:
+      - "hf_space_app.py"
+      - "requirements.txt"
+      - "apt.txt"
+      - ".github/workflows/zerogpu-python-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile ZeroGPU app
+        run: python -m py_compile hf_space_app.py
