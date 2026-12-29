@@ -1,3 +1,13 @@
 fastapi==0.115.8
 uvicorn[standard]==0.34.0
 edge-tts>=7.2.3,<8
+huggingface_hub[cli]>=0.28
+safetensors>=0.4
+numpy>=1.26
+soundfile>=0.12
+misaki[en]>=0.9.4
+espeakng-loader>=0.2.4
+phonemizer-fork>=3.3.2
+spacy>=3.8
+num2words>=0.5
+transformers>=5.0
