@@ -2,8 +2,7 @@ FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HF_HOME=/opt/hf-cache
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
-# CPU-only PyTorch avoids CUDA packages and reduces the image footprint.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# Install the pinned CPU-only PyTorch version required by Mithi Tiny.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Bundle the Apache-2.0 Mithi Tiny model and its inference code into the image.
